@@ -405,8 +405,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for full guidelines.
 |---------|-------------|
 | [claude-cost-optimizer](https://github.com/Sagargupta16/claude-cost-optimizer) | Save 30-60% on Claude Code costs - proven strategies and benchmarks |
 | [ai-git-hooks](https://github.com/Sagargupta16/ai-git-hooks) | AI-powered git hooks - auto-review diffs, generate commit messages, security scanning |
-| [claude-code-recipes](https://github.com/Sagargupta16/claude-code-recipes) | Copy-paste recipes for Claude Code - commands, subagents, hooks, skills, MCP integration |
-| [agent-recipes](https://github.com/Sagargupta16/agent-recipes) | AI agent workflows for real-world dev tasks - code review, testing, security |
+| [agent-recipes](https://github.com/Sagargupta16/agent-recipes) | Copy-paste recipes for AI coding agents (Claude Code, Codex, Cursor, Copilot): task prompts as skills, subagents, hooks and MCP configs |
 
 ## License
 
