@@ -124,7 +124,7 @@ The spec behind the picture is [`docs/diagrams/request-path.yaml`](docs/diagrams
 - **Works past one process.** Pass a Redis or Valkey store and the cache and the rate limit are shared by every replica. The token bucket runs as one Lua script, so the limit stays exact under concurrency.
 - **Tested.** 85 unit tests (`node --test`, no test framework) cover every package, including the ordering, header-lookup and bypass cases listed under [Limitations](#limitations-and-compatibility). 6 end-to-end tests drive a real `McpServer` from a real SDK `Client`, over the in-memory transport and over Streamable HTTP, and 4 more run the Redis stores against Redis 8 and Valkey 9 in CI.
 
-It needs Node 20 or later and `@modelcontextprotocol/sdk` 1.x (the tests run on 1.32.1, the servers on this page also ran on 1.32.3). There is no Python version.
+It needs Node 20 or later and `@modelcontextprotocol/sdk` 1.x (the tests run on 1.32.1, the servers on this page also ran on 1.32.3). There is no Python version. The Inspector commands on this page need a newer Node: Inspector 2.21.0 asks for 22.23.4, 24.22.1 or 26.12.1 and later.
 
 ## Use It in Your Server
 
@@ -156,8 +156,11 @@ npm pack --workspaces --pack-destination ../my-server/vendor
 In your project:
 
 ```bash
+npm install @modelcontextprotocol/sdk zod
 npm install ./vendor/mcp-toolkit-auth-0.3.3.tgz ./vendor/mcp-toolkit-cache-0.3.3.tgz
 ```
+
+The other three are `mcp-toolkit-rate-limit`, `mcp-toolkit-cors` and `mcp-toolkit-logger`, with the same ending.
 
 Commit `vendor/` and nobody else needs the clone.
 
@@ -302,7 +305,7 @@ Call it from a second terminal. Over HTTP the key and the origin are real header
 npx -y @modelcontextprotocol/inspector --cli http://127.0.0.1:3000/mcp --header "Origin: https://claude.ai" "X-API-Key: test-key" --method tools/call --tool-name get-data --tool-arg query=tea
 ```
 
-Leave out a header, change the origin or call it three times in a second, and you get the other answers of the picture.
+Leave out a header or change the origin, and you get those refusals of the picture. The rate limit answer needs three calls within a second, faster than separate Inspector runs: lower the refill to `new TokenBucket(2, 0.05)` to see it.
 
 </details>
 
