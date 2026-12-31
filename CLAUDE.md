@@ -26,6 +26,7 @@ npm workspaces with a committed `package-lock.json`: keep npm, CI and the script
 - No release workflow exists. Before a tag, `node scripts/check-release.mjs vX.Y.Z` checks that every manifest has one version and CHANGELOG has its heading.
 - `.nvmrc` pins Node 26, but the shared `node-ci` job runs 24; the examples and e2e jobs run 26.
 - The README figure is generated from `docs/diagrams/request-path.yaml` (command in its header). Edit the spec, never the SVGs.
+- The two animated README pictures in `docs/readme/` are drawn by `python scripts/build_pictures.py`, which checks its quotes against the source and the README. Edit the script, never the SVGs.
 
 ## Gotchas
 
