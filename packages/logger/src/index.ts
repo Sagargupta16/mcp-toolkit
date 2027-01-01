@@ -138,7 +138,12 @@ function formatJson(entry: LogEntry, defaultMeta?: Record<string, unknown>): str
  * so text from a caller cannot start a second, forged log line.
  */
 function escapeControl(text: string): string {
-  return text.replace(/[\x00-\x1f]/g, (char) => JSON.stringify(char).slice(1, -1));
+  return text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, (char) =>
+    // JSON leaves the characters above `\x1f` as they are.
+    char < " "
+      ? JSON.stringify(char).slice(1, -1)
+      : `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
 }
 
 function formatText(entry: LogEntry, defaultMeta?: Record<string, unknown>): string {
@@ -146,17 +151,23 @@ function formatText(entry: LogEntry, defaultMeta?: Record<string, unknown>): str
   const levelTag = `${color}${entry.level.toUpperCase().padEnd(5)}${RESET}`;
   const ts = entry.timestamp;
 
-  let line = `${ts} ${levelTag} ${escapeControl(entry.message)}`;
+  let line = `${ts} ${levelTag} ${escapeControl(String(entry.message))}`;
 
   const merged = { ...defaultMeta, ...entry.data };
   if (Object.keys(merged).length > 0) {
-    line += ` ${JSON.stringify(merged)}`;
+    line += ` ${escapeControl(JSON.stringify(merged))}`;
   }
 
   if (entry.error) {
     line += `\n  Error: ${escapeControl(`${entry.error.name}: ${entry.error.message}`)}`;
     if (entry.error.stack) {
-      line += `\n  ${entry.error.stack.split("\n").slice(1).map(escapeControl).join("\n  ")}`;
+      // The stack opens with the message, so skip that many lines. Only frames
+      // are printed: a message changed after the throw, or a custom stack, does
+      // not line up with the count.
+      const messageLines = String(entry.error.message).split("\n").length;
+      for (const frame of entry.error.stack.split("\n").slice(messageLines)) {
+        if (/^\s+at /.test(frame)) line += `\n  ${escapeControl(frame)}`;
+      }
     }
   }
 

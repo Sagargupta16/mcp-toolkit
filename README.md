@@ -72,7 +72,7 @@ withCache(server, { strategy: "lru", ttl: 300 });
 withAuth(server, { type: "api-key", keys: [apiKey] });
 ```
 
-With auth applied first, `withCache` prefixes each key with the caller's `payload.sub`. What that is worth depends on the strategy: `api-key` reports the same `sub` (`"api-key-user"`) for every valid key, so all API key callers share one cache namespace. Use `jwt` or `custom` auth, which carry a `sub` per caller, when cached responses differ by caller. Behind the SDK's own bearer auth the key carries a digest of the token instead.
+With auth applied first, `withCache` prefixes each key with the caller's `payload.sub`. What that is worth depends on the strategy: `api-key` reports the same `sub` (`"api-key-user"`) for every valid key, so all API key callers share one cache namespace. Use `jwt` or `custom` auth, which carry a `sub` per caller, when cached responses differ by caller. Behind the SDK's own bearer auth the key carries a digest of the token, beside the `sub` when there is one.
 
 <details>
 <summary><b>The path in detail: errors, Redis or Valkey, and the logger</b></summary>

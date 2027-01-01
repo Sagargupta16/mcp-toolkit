@@ -319,7 +319,7 @@ test("custom: a rejecting verifier blocks the call", async () => {
 });
 
 test("custom: a verifier that finds nothing blocks the call", async () => {
-  for (const nothing of [null, undefined, 0, ""]) {
+  for (const nothing of [null, undefined, false, 0, 1, "", "false", "true"]) {
     const server = withAuth(fakeServer(), {
       type: "custom",
       verify: async () => nothing as unknown as boolean,
@@ -350,6 +350,8 @@ test("every caller gets a string `sub` of its own", async () => {
   for (const [options, a, b] of [
     [jwt, signJwt({ user_id: 1 }, SECRET), signJwt({ user_id: 2 }, SECRET)],
     [yes, "token-a", "token-b"],
+    [jwt, signJwt({ sub: "", n: 1 }, SECRET), signJwt({ sub: "", n: 2 }, SECRET)],
+    [{ type: "custom", verify: async () => ({ sub: "" }) }, "token-a", "token-b"],
   ] as const) {
     const first = await subjectOf(options, a);
     assert.match(String(first), /^credential:[\w-]{43}$/);

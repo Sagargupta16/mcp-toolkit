@@ -94,7 +94,7 @@ absent rather than resolved to one of its values.
   characters), so anything keyed off `payload.sub`, such as cache scoping, cannot tell
   two API key holders apart. Use `jwt` or `custom` when the caller identity matters.
 - **A caller without a `sub` gets one.** `payload.sub` is always a string. A numeric `sub`
-  is converted, and a JWT without one or a `custom` verifier that returns `true` gets
+  is converted, and a JWT without one (or with an empty one) or a `custom` verifier that returns `true` gets
   `credential:<sha256 of the credential>`, so two callers never share a subject. It
   changes when the credential does, so return a real `sub` if you key anything lasting
   off it.

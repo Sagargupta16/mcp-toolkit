@@ -208,6 +208,23 @@ test("withCache: entries are scoped to the token of the SDK's own bearer auth", 
   assert.ok(![...data.keys()].some((key) => key.includes("token-a")), "no raw token in a key");
 });
 
+test("withCache: a shared sub does not hide the token of the SDK's bearer auth", async () => {
+  const server = withCache(fakeServer(), { strategy: "lru", ttl: 60, maxSize: 10 });
+  let calls = 0;
+  server.tool("whoami", "d", {}, () => ({ calls: ++calls }));
+
+  // `requireBearerAuth` per user, then `withAuth` with one API key as a second gate.
+  const call = (token: string): unknown =>
+    server.handlers.get("whoami")!(
+      {},
+      { auth: { payload: { sub: "api-key-user" } }, authInfo: { token } },
+    );
+
+  assert.deepEqual(await call("token-a"), { calls: 1 });
+  assert.deepEqual(await call("token-b"), { calls: 2 }, "b must not be served a's response");
+  assert.deepEqual(await call("token-a"), { calls: 1 }, "the same token still hits");
+});
+
 test("withCache: tools registered via registerTool are cached too", async () => {
   const server = withCache(fakeServer(), { strategy: "lru", ttl: 60, maxSize: 10 });
   let calls = 0;

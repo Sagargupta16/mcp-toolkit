@@ -264,19 +264,20 @@ const defaultKeyGenerator: KeyGenerator = (toolName, args) => {
  * `payload.sub` is the caller identity. The SDK's own bearer auth puts the verified
  * token at `extra.authInfo` instead; its `clientId` names the app and not the user,
  * so only the token tells two callers apart, and it goes into the key as a digest.
+ * Both go in when both are there: a `sub` can be shared, as with `api-key` auth.
  * Returns an empty string when no identity is present so the cache key stays
  * unchanged for unauthenticated setups.
  */
 function callerPrefix(extra: Record<string, unknown>): string {
   const auth = extra["auth"] as { payload?: { sub?: unknown } } | undefined;
   const sub = auth?.payload?.sub;
-  if (typeof sub === "string") return `sub:${sub}|`;
+  let prefix = typeof sub === "string" ? `sub:${sub}|` : "";
 
   const token = (extra["authInfo"] as { token?: unknown } | undefined)?.token;
   if (typeof token === "string") {
-    return `token:${createHash("sha256").update(token).digest("base64url")}|`;
+    prefix += `token:${createHash("sha256").update(token).digest("base64url")}|`;
   }
-  return "";
+  return prefix;
 }
 
 /** True for an MCP tool result that reports a failure (`isError: true`). */

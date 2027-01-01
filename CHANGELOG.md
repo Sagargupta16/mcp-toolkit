@@ -20,12 +20,14 @@ all five `packages/*/package.json` carry one version, and it matches the heading
   second of its `exp` on, not one second later (RFC 7519).
 - `withCache` served one caller's answer to another when `payload.sub` was a number, when a
   JWT had no `sub`, or when a `custom` verifier returned `true`. `payload.sub` is now always
-  a string of that caller: a number is converted, and a missing one becomes
+  a string of that caller: a number is converted, and a missing or empty one becomes
   `credential:<sha256 of the credential>` (it was `"unknown"` or `"custom-user"`).
 - `withCache` ignored the SDK's own bearer auth, so signed-in users shared entries. The key
-  now carries a digest of the token in `extra.authInfo`.
+  now carries a digest of the token in `extra.authInfo`, beside the `sub` when there is one.
 - The logger's `text` format wrote line breaks and ANSI codes of a message or an error as
-  they came, so caller text could forge a log line. They are escaped now.
+  they came, so caller text could forge a log line. Control characters (C0, DEL, C1) and the
+  Unicode line separators are escaped now, in the data too, and of an error's stack only the
+  frame lines are printed.
 
 ### Changed
 

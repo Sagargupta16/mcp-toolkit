@@ -193,11 +193,11 @@ function verifyJwt(
  *
  * `withCache` keys its entries on `sub`, so a shared one serves one caller's
  * answer to the next. A numeric id becomes a string, and a caller whose token or
- * verifier names no subject gets a digest of its credential.
+ * verifier names no subject, or an empty one, gets a digest of its credential.
  */
 function withSubject(payload: Record<string, unknown>, credential: string): AuthPayload {
   const sub = payload["sub"];
-  if (typeof sub === "string") return payload as AuthPayload;
+  if (typeof sub === "string" && sub !== "") return payload as AuthPayload;
   if (typeof sub === "number") return { ...payload, sub: String(sub) };
 
   const crypto = require("crypto") as typeof import("crypto");
@@ -317,9 +317,10 @@ function createCustomVerifier(options: CustomAuthOptions) {
       throw new AuthError(`Missing credential in "${header}" header`);
     }
 
-    // Not just `false`: a lookup that found nothing returns `null` or `undefined`.
+    // Only `true` or a payload: a lookup that found nothing returns `null` or
+    // `undefined`, and untyped code can return `"false"` or `1`.
     const result = await options.verify(credential);
-    if (!result) {
+    if (result !== true && (typeof result !== "object" || result === null)) {
       throw new AuthError("Custom authentication rejected the credential");
     }
 

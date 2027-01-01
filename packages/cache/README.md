@@ -97,7 +97,7 @@ is prefixed with `sub:<payload.sub>`. Without that prefix, an identity-dependent
 cached for one caller would be served to the next.
 
 Behind the SDK's own bearer auth (`requireBearerAuth`) the prefix is a SHA-256 digest of
-the token in `extra.authInfo`. Its `clientId` is not used, because it names the app and
+the token in `extra.authInfo`, after the `sub:` part when there is one. Its `clientId` is not used, because it names the app and
 not the user. The cache does not see any other way of signing callers in: use it there only
 for answers that are the same for everyone.
 
