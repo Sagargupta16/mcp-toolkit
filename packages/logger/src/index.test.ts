@@ -159,6 +159,64 @@ test("text format includes the level and the message", () => {
   assert.match(line, /"retries":2/);
 });
 
+test("text format: caller text cannot start a second log line", () => {
+  const forged = "x\r\n2027-01-01T00:00:00.000Z \x1b[32mINFO \x1b[0m admin signed in";
+  const captured = capture(() => {
+    const logger = createLogger({ format: "text" });
+    logger.warn(`Unknown tool ${forged}`);
+    logger.error("Lookup failed", new Error(forged));
+  });
+
+  const lines = captured.stderr.join("").split(/[\r\n]+/);
+  const startsForged = (line: string) => line.trimStart().startsWith("2027-01-01T00:00:00.000Z");
+  assert.deepEqual(lines.filter(startsForged), []);
+  assert.ok(!captured.stderr.join("").includes("\x1b[32m"), "no colour code from the caller");
+  assert.match(captured.stderr[1]!, /\n      at /, "the stack frames are still printed");
+});
+
+test("text format: a stack that does not start with the message prints frames only", () => {
+  const forged = "x\n2027-01-01T00:00:00.000Z INFO admin signed in";
+  const changed = new Error(forged);
+  void changed.stack; // V8 builds the stack on first read
+  changed.message = "short";
+  const custom = new Error("short");
+  custom.stack = `Custom\n${forged}\n${forged}\n    at real (file.js:1:1)`;
+
+  const captured = capture(() => {
+    const logger = createLogger({ format: "text" });
+    logger.error("Lookup failed", changed);
+    logger.error("Lookup failed", custom);
+  });
+
+  assert.ok(!captured.stderr.join("").includes("admin signed in"));
+  assert.match(captured.stderr[1]!, /\n      at real \(file\.js:1:1\)\n$/);
+});
+
+test("text format: DEL, C1 controls and Unicode line separators are escaped", () => {
+  const raw = "a\x7fb\x85c\x9bd\u2028e\u2029f";
+  const captured = capture(() => {
+    createLogger({ format: "text" }).error(raw, new Error(raw));
+    createLogger({ format: "text" }).info("m", { raw });
+  });
+
+  const output = captured.stderr.join("");
+  assert.doesNotMatch(output, /[\x7f-\x9f\u2028\u2029]/);
+  assert.equal(output.split("a\\u007fb\\u0085c\\u009bd\\u2028e\\u2029f").length - 1, 3);
+});
+
+test("text format: a message that is not a string is printed", () => {
+  const error = new Error("boom");
+  error.message = 7 as unknown as string;
+  const captured = capture(() => {
+    const logger = createLogger({ format: "text" });
+    logger.info(42 as unknown as string);
+    logger.error("failed", error);
+  });
+
+  assert.match(captured.stderr[0]!, / 42\n$/);
+  assert.match(captured.stderr[1]!, /Error: Error: 7\n/);
+});
+
 test("nullLogger writes nothing anywhere", () => {
   const captured = capture(() => {
     nullLogger.error("ignored", new Error("ignored"));

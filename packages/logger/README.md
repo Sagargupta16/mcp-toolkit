@@ -53,7 +53,9 @@ if the write fails. `nullLogger` is exported for tests.
 
 `timestamp`, `level` and `message` always come from the call itself. A key with one of
 those names in `data` or `defaultMeta` is ignored, so caller data cannot relabel an
-`info` line as an `error` one.
+`info` line as an `error` one. In `text` format, line breaks and control characters in the
+message, the data and the error are escaped (`\n`, `\u001b`, `\u2028`), so they cannot start a
+forged line. Of an error's stack only the frame lines are printed.
 
 ## Do not log to stdout on a stdio server
 

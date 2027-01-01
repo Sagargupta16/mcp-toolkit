@@ -5,6 +5,8 @@
  * Supports LRU (Least Recently Used) and TTL (Time To Live) eviction strategies.
  */
 
+import { createHash } from "crypto";
+
 // ---------------------------------------------------------------------------
 // Types & Interfaces
 // ---------------------------------------------------------------------------
@@ -255,21 +257,27 @@ const defaultKeyGenerator: KeyGenerator = (toolName, args) => {
 // ---------------------------------------------------------------------------
 
 /**
- * Pull the authenticated caller's subject out of the per-request `extra` object.
+ * Build the cache key prefix of the authenticated caller from the per-request
+ * `extra` object.
  *
  * When `withAuth` is composed it attaches an `AuthContext` at `extra.auth` whose
- * `payload.sub` is the caller identity. Returns `undefined` when no identity is
- * present so the cache key stays unchanged for unauthenticated setups.
+ * `payload.sub` is the caller identity. The SDK's own bearer auth puts the verified
+ * token at `extra.authInfo` instead; its `clientId` names the app and not the user,
+ * so only the token tells two callers apart, and it goes into the key as a digest.
+ * Both go in when both are there: a `sub` can be shared, as with `api-key` auth.
+ * Returns an empty string when no identity is present so the cache key stays
+ * unchanged for unauthenticated setups.
  */
-function extractSubject(extra: Record<string, unknown>): string | undefined {
-  const auth = extra["auth"];
-  if (!auth || typeof auth !== "object") return undefined;
+function callerPrefix(extra: Record<string, unknown>): string {
+  const auth = extra["auth"] as { payload?: { sub?: unknown } } | undefined;
+  const sub = auth?.payload?.sub;
+  let prefix = typeof sub === "string" ? `sub:${sub}|` : "";
 
-  const payload = (auth as Record<string, unknown>)["payload"];
-  if (!payload || typeof payload !== "object") return undefined;
-
-  const sub = (payload as Record<string, unknown>)["sub"];
-  return typeof sub === "string" ? sub : undefined;
+  const token = (extra["authInfo"] as { token?: unknown } | undefined)?.token;
+  if (typeof token === "string") {
+    prefix += `token:${createHash("sha256").update(token).digest("base64url")}|`;
+  }
+  return prefix;
 }
 
 /** True for an MCP tool result that reports a failure (`isError: true`). */
@@ -333,19 +341,11 @@ export function withCache<T extends McpServerLike>(server: T, options: CacheOpti
       // per-request internals such as `requestId` into the key, so a schema-less
       // tool could never hit its own cache entry.
       const { params, extra } = splitHandlerArgs(handlerArgs);
-      let cacheKey = keyGen(toolName, params);
 
       // Scope the cache entry to the authenticated caller when identity is
-      // available. `withAuth` attaches an AuthContext at `extra.auth` (the
-      // last handler argument), where `payload.sub` is the caller's id.
-      // Without this, identity-dependent responses would leak across users
-      // when withCache is composed with withAuth. When no identity is present
-      // (auth not composed / unauthenticated), the key is unchanged, so
-      // behaviour is identical to before.
-      const subject = extractSubject(extra);
-      if (subject !== undefined) {
-        cacheKey = `sub:${subject}|${cacheKey}`;
-      }
+      // available. Without this, identity-dependent responses would leak across
+      // users when withCache runs behind withAuth or the SDK's bearer auth.
+      const cacheKey = callerPrefix(extra) + keyGen(toolName, params);
 
       const cached = await store.get(cacheKey);
       if (cached !== undefined) {

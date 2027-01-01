@@ -5,6 +5,36 @@ Versions before `0.2.0` were numbered inconsistently: entries below were tagged 
 are left as written rather than rewritten. From `0.2.0` on, the root `package.json` and
 all five `packages/*/package.json` carry one version, and it matches the heading here.
 
+## [0.3.4] - 2027-01-01
+
+### Security
+
+- `withAuth` with `type: "custom"` let a call through when `verify` returned `null`,
+  `undefined` or another falsy value, which is what a lookup returns for an unknown token.
+  Only an `AuthPayload` or `true` is accepted now.
+- `withAuth` with `type: "jwt"` accepted an empty `secret`, so a blank `JWT_SECRET=` line
+  let anyone sign a valid token. It throws at setup now, as `api-key` does for an empty key
+  list.
+- The JWT verifier skipped an `exp` or `nbf` that was not a number, so an expired token with
+  a string `exp` never expired. Such a token is refused, and a token is refused from the
+  second of its `exp` on, not one second later (RFC 7519).
+- `withCache` served one caller's answer to another when `payload.sub` was a number, when a
+  JWT had no `sub`, or when a `custom` verifier returned `true`. `payload.sub` is now always
+  a string of that caller: a number is converted, and a missing or empty one becomes
+  `credential:<sha256 of the credential>` (it was `"unknown"` or `"custom-user"`).
+- `withCache` ignored the SDK's own bearer auth, so signed-in users shared entries. The key
+  now carries a digest of the token in `extra.authInfo`, beside the `sub` when there is one.
+- The logger's `text` format wrote line breaks and ANSI codes of a message or an error as
+  they came, so caller text could forge a log line. Control characters (C0, DEL, C1) and the
+  Unicode line separators are escaped now, in the data too, and of an error's stack only the
+  frame lines are printed.
+
+### Changed
+
+- The rate-limit README no longer suggests the whole `X-Forwarded-For` header or the session
+  id as a bucket key. A caller who sends a new value on each call got a new, full bucket each
+  time. It shows the verified `sub` first, and the last entry of the header behind a proxy.
+
 ## [0.3.3] - 2026-10-24
 
 ### Security

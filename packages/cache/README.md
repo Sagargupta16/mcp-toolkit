@@ -96,13 +96,19 @@ When `withAuth` ran first it attaches an `AuthContext` at `extra.auth`, and the 
 is prefixed with `sub:<payload.sub>`. Without that prefix, an identity-dependent response
 cached for one caller would be served to the next.
 
+Behind the SDK's own bearer auth (`requireBearerAuth`) the prefix is a SHA-256 digest of
+the token in `extra.authInfo`, after the `sub:` part when there is one. Its `clientId` is not used, because it names the app and
+not the user. The cache does not see any other way of signing callers in: use it there only
+for answers that are the same for everyone.
+
 How much that separates depends on the auth strategy, because the prefix is only as
 specific as `payload.sub`:
 
 - `api-key` reports the same `sub` (`"api-key-user"`) for every valid key, so all API key
   holders land in one namespace and still share entries.
 - `jwt` uses the token's own `sub`, and a `custom` verifier uses whatever `sub` it
-  returns, so those do separate callers.
+  returns, so those do separate callers. Without a `sub`, each credential gets a namespace
+  of its own.
 
 Apply auth before the cache, never after. The last middleware applied runs innermost, so
 calling `withCache` first puts the cache *outside* auth, where a cache hit returns before

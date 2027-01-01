@@ -54,7 +54,7 @@ withAuth(server, {
 // JWT: HMAC signature, exp / nbf, algorithm allowlist
 withAuth(server, {
   type: "jwt",
-  secret: process.env.JWT_SECRET!,
+  secret: process.env.JWT_SECRET!, // required; an empty one throws at setup
   algorithms: ["HS256"],    // default ["HS256"]
   clockTolerance: 0,        // seconds, default 0
 });
@@ -62,7 +62,8 @@ withAuth(server, {
 // Custom: bring your own verifier
 withAuth(server, {
   type: "custom",
-  verify: async (token) => isValid(token), // return false, true, or an AuthPayload
+  // Return an AuthPayload, or true. false, null and undefined all reject the call.
+  verify: async (token) => isValid(token),
   header: "authorization",  // default "authorization"
 });
 ```
@@ -92,6 +93,11 @@ absent rather than resolved to one of its values.
   `sub: "api-key-user"` (the payload also carries a `keyPrefix` of the first 8
   characters), so anything keyed off `payload.sub`, such as cache scoping, cannot tell
   two API key holders apart. Use `jwt` or `custom` when the caller identity matters.
+- **A caller without a `sub` gets one.** `payload.sub` is always a string. A numeric `sub`
+  is converted, and a JWT without one (or with an empty one) or a `custom` verifier that returns `true` gets
+  `credential:<sha256 of the credential>`, so two callers never share a subject. It
+  changes when the credential does, so return a real `sub` if you key anything lasting
+  off it.
 - **Tools only.** Resources, prompts, and completions are not intercepted.
 - **No session state.** Every call is verified independently; there is no session
   cache and no integration with the SDK's own OAuth support.

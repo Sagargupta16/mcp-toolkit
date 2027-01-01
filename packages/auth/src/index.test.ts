@@ -284,6 +284,22 @@ test("jwt: rejects a malformed token", async () => {
   await assert.rejects(() => callWithToken("not-a-jwt"), /expected 3 parts/);
 });
 
+test("jwt: an empty secret is refused at setup", () => {
+  for (const secret of ["", undefined]) {
+    assert.throws(
+      () => withAuth(fakeServer(), { type: "jwt", secret: secret as string }),
+      /`secret` must be a non-empty string/,
+    );
+  }
+});
+
+test("jwt: a time claim that is not a number is refused, not skipped", async () => {
+  const expired = signJwt({ sub: "user-1", exp: String(nowSeconds() - 60) }, SECRET);
+  await assert.rejects(() => callWithToken(expired), /"exp" is not a number/);
+  const early = signJwt({ sub: "user-1", nbf: String(nowSeconds() + 60) }, SECRET);
+  await assert.rejects(() => callWithToken(early), /"nbf" is not a number/);
+});
+
 // ---------------------------------------------------------------------------
 // Custom strategy
 // ---------------------------------------------------------------------------
@@ -300,4 +316,46 @@ test("custom: a rejecting verifier blocks the call", async () => {
     () => Promise.resolve(server.handlers.get("t")!({}, { _meta: { authorization: "bad" } })),
     /rejected the credential/,
   );
+});
+
+test("custom: a verifier that finds nothing blocks the call", async () => {
+  for (const nothing of [null, undefined, false, 0, 1, "", "false", "true"]) {
+    const server = withAuth(fakeServer(), {
+      type: "custom",
+      verify: async () => nothing as unknown as boolean,
+    });
+    server.tool("t", "d", {}, handler);
+    await assert.rejects(
+      () => Promise.resolve(server.handlers.get("t")!({}, { _meta: { authorization: "bad" } })),
+      /rejected the credential/,
+    );
+  }
+});
+
+test("every caller gets a string `sub` of its own", async () => {
+  const subjectOf = async (
+    options: Parameters<typeof withAuth>[1],
+    credential: string,
+  ): Promise<unknown> => {
+    const server = withAuth(fakeServer(), options);
+    server.tool("t", "d", {}, handler);
+    const extra: Record<string, unknown> = { _meta: { authorization: credential } };
+    await server.handlers.get("t")!({}, extra);
+    return (extra["auth"] as { payload: { sub: unknown } }).payload.sub;
+  };
+  const jwt = { type: "jwt", secret: SECRET } as const;
+  const yes = { type: "custom", verify: async () => true } as const;
+
+  assert.equal(await subjectOf(jwt, signJwt({ sub: 42 }, SECRET)), "42");
+  for (const [options, a, b] of [
+    [jwt, signJwt({ user_id: 1 }, SECRET), signJwt({ user_id: 2 }, SECRET)],
+    [yes, "token-a", "token-b"],
+    [jwt, signJwt({ sub: "", n: 1 }, SECRET), signJwt({ sub: "", n: 2 }, SECRET)],
+    [{ type: "custom", verify: async () => ({ sub: "" }) }, "token-a", "token-b"],
+  ] as const) {
+    const first = await subjectOf(options, a);
+    assert.match(String(first), /^credential:[\w-]{43}$/);
+    assert.equal(await subjectOf(options, a), first, "the same credential keeps its subject");
+    assert.notEqual(await subjectOf(options, b), first);
+  }
 });
