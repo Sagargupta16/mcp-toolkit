@@ -159,6 +159,19 @@ test("text format includes the level and the message", () => {
   assert.match(line, /"retries":2/);
 });
 
+test("text format: caller text cannot start a second log line", () => {
+  const forged = "x\r\n2027-01-01T00:00:00.000Z \x1b[32mINFO \x1b[0m admin signed in";
+  const captured = capture(() => {
+    const logger = createLogger({ format: "text" });
+    logger.warn(`Unknown tool ${forged}`);
+    logger.error("Lookup failed", new Error(forged));
+  });
+
+  const lines = captured.stderr.join("").split(/[\r\n]+/);
+  assert.equal(lines.filter((line) => line.startsWith("2027-01-01T00:00:00.000Z")).length, 0);
+  assert.ok(!captured.stderr.join("").includes("\x1b[32m"), "no colour code from the caller");
+});
+
 test("nullLogger writes nothing anywhere", () => {
   const captured = capture(() => {
     nullLogger.error("ignored", new Error("ignored"));

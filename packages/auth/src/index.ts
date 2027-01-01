@@ -167,8 +167,16 @@ function verifyJwt(
 
   const now = Math.floor(Date.now() / 1000);
 
-  // Check expiry
-  if (typeof payload["exp"] === "number" && now > payload["exp"] + clockTolerance) {
+  // RFC 7519 makes both claims numbers. Skipping a string would let an expired
+  // token through for good.
+  for (const claim of ["exp", "nbf"]) {
+    if (payload[claim] !== undefined && typeof payload[claim] !== "number") {
+      throw new AuthError(`Malformed JWT: "${claim}" is not a number`);
+    }
+  }
+
+  // Check expiry: not accepted on or after `exp`
+  if (typeof payload["exp"] === "number" && now >= payload["exp"] + clockTolerance) {
     throw new AuthError("JWT has expired");
   }
 
@@ -177,10 +185,24 @@ function verifyJwt(
     throw new AuthError("JWT is not yet valid (nbf)");
   }
 
-  return {
-    sub: String(payload["sub"] ?? "unknown"),
-    ...payload,
-  } as AuthPayload;
+  return withSubject(payload, token);
+}
+
+/**
+ * Make `payload.sub` a string that no other caller has.
+ *
+ * `withCache` keys its entries on `sub`, so a shared one serves one caller's
+ * answer to the next. A numeric id becomes a string, and a caller whose token or
+ * verifier names no subject gets a digest of its credential.
+ */
+function withSubject(payload: Record<string, unknown>, credential: string): AuthPayload {
+  const sub = payload["sub"];
+  if (typeof sub === "string") return payload as AuthPayload;
+  if (typeof sub === "number") return { ...payload, sub: String(sub) };
+
+  const crypto = require("crypto") as typeof import("crypto");
+  const digest = crypto.createHash("sha256").update(credential).digest("base64url");
+  return { ...payload, sub: `credential:${digest}` };
 }
 
 // ---------------------------------------------------------------------------
@@ -261,6 +283,14 @@ function createJwtVerifier(options: JwtAuthOptions) {
   const algorithms = options.algorithms ?? ["HS256"];
   const clockTolerance = options.clockTolerance ?? 0;
 
+  // Anyone can sign with an empty HMAC key, so a `JWT_SECRET=` line in an env
+  // file would accept every forged token.
+  if (!options.secret) {
+    throw new Error(
+      "withAuth: `secret` must be a non-empty string (check that your JWT secret environment variable is set)",
+    );
+  }
+
   return async (extra: Record<string, unknown>): Promise<AuthContext> => {
     const raw = extractFromRequest(extra, "authorization");
     if (!raw) {
@@ -287,17 +317,15 @@ function createCustomVerifier(options: CustomAuthOptions) {
       throw new AuthError(`Missing credential in "${header}" header`);
     }
 
+    // Not just `false`: a lookup that found nothing returns `null` or `undefined`.
     const result = await options.verify(credential);
-    if (result === false) {
+    if (!result) {
       throw new AuthError("Custom authentication rejected the credential");
     }
 
-    const payload: AuthPayload =
-      typeof result === "object" ? result : { sub: "custom-user" };
-
     return {
       authenticated: true,
-      payload,
+      payload: withSubject(typeof result === "object" ? result : {}, credential),
       credential,
     };
   };

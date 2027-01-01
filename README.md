@@ -72,7 +72,7 @@ withCache(server, { strategy: "lru", ttl: 300 });
 withAuth(server, { type: "api-key", keys: [apiKey] });
 ```
 
-With auth applied first, `withCache` prefixes each key with the caller's `payload.sub`. What that is worth depends on the strategy: `api-key` reports the same `sub` (`"api-key-user"`) for every valid key, so all API key callers share one cache namespace. Use `jwt` or `custom` auth, which carry a real `sub` per caller, when cached responses differ by caller.
+With auth applied first, `withCache` prefixes each key with the caller's `payload.sub`. What that is worth depends on the strategy: `api-key` reports the same `sub` (`"api-key-user"`) for every valid key, so all API key callers share one cache namespace. Use `jwt` or `custom` auth, which carry a `sub` per caller, when cached responses differ by caller. Behind the SDK's own bearer auth the key carries a digest of the token instead.
 
 <details>
 <summary><b>The path in detail: errors, Redis or Valkey, and the logger</b></summary>
@@ -98,7 +98,7 @@ The spec behind the picture is [`docs/diagrams/request-path.yaml`](docs/diagrams
 |----------|-----|
 | Patch the registration methods instead of the request router | `McpServer` has no per-call middleware hook (the SDK's own middleware is Express-level OAuth). Wrapping the handler at registration works on every transport without forking the SDK or replacing its `tools/call` handler. |
 | Last applied runs innermost | It follows from wrapping at registration. Documented loudly because the wrong order puts the cache in front of auth. |
-| Cache keys carry the caller's `sub` | Without it one caller's identity-dependent response is served to the next. |
+| Cache keys carry the caller's `sub`, or a digest of the SDK's bearer token | Without it one caller's identity-dependent response is served to the next. |
 | `Origin` read only from real HTTP headers | `params._meta` is body content the caller writes, so trusting it would let any client name an allowed origin. |
 | Credentials accepted from headers or `params._meta` | stdio has no headers; `_meta` is its only per-request channel. |
 | Bounded rate-limit buckets (`maxBuckets`, idle eviction) | Bucket keys come from callers, so an unbounded map is a memory-exhaustion vector. |
@@ -122,7 +122,7 @@ The spec behind the picture is [`docs/diagrams/request-path.yaml`](docs/diagrams
 
 - **Zero runtime dependencies.** Each package is a single TypeScript file on Node's own `crypto`, `fs` and `Map`. The SDK is a peer dependency, never bundled.
 - **Works past one process.** Pass a Redis or Valkey store and the cache and the rate limit are shared by every replica. The token bucket runs as one Lua script, so the limit stays exact under concurrency.
-- **Tested.** 85 unit tests (`node --test`, no test framework) cover every package, including the ordering, header-lookup and bypass cases listed under [Limitations](#limitations-and-compatibility). 6 end-to-end tests drive a real `McpServer` from a real SDK `Client`, over the in-memory transport and over Streamable HTTP, and 4 more run the Redis stores against Redis 8 and Valkey 9 in CI.
+- **Tested.** 91 unit tests (`node --test`, no test framework) cover every package, including the ordering, header-lookup and bypass cases listed under [Limitations](#limitations-and-compatibility). 6 end-to-end tests drive a real `McpServer` from a real SDK `Client`, over the in-memory transport and over Streamable HTTP, and 4 more run the Redis stores against Redis 8 and Valkey 9 in CI.
 
 It needs Node 20 or later and `@modelcontextprotocol/sdk` 1.x (the tests run on 1.32.1, the servers on this page also ran on 1.32.3). There is no Python version. The Inspector commands on this page need a newer Node: Inspector 2.21.0 asks for 22.23.4, 24.22.1 or 26.12.1 and later.
 
@@ -157,7 +157,7 @@ In your project:
 
 ```bash
 npm install @modelcontextprotocol/sdk zod
-npm install ./vendor/mcp-toolkit-auth-0.3.3.tgz ./vendor/mcp-toolkit-cache-0.3.3.tgz
+npm install ./vendor/mcp-toolkit-auth-0.3.4.tgz ./vendor/mcp-toolkit-cache-0.3.4.tgz
 ```
 
 The other three are `mcp-toolkit-rate-limit`, `mcp-toolkit-cors` and `mcp-toolkit-logger`, with the same ending.

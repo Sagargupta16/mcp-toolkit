@@ -189,6 +189,25 @@ test("withCache: entries are scoped to the authenticated caller", async () => {
   assert.deepEqual(bob, { sub: "bob" });
 });
 
+test("withCache: entries are scoped to the token of the SDK's own bearer auth", async () => {
+  const data = new Map<string, unknown>();
+  const server = withCache(fakeServer(), {
+    strategy: "lru",
+    store: { get: (key) => data.get(key), set: (key, value) => void data.set(key, value) },
+  });
+  let calls = 0;
+  server.tool("whoami", "d", {}, () => ({ calls: ++calls }));
+
+  // One app, so one clientId for both users.
+  const call = (token: string): unknown =>
+    server.handlers.get("whoami")!({}, { authInfo: { token, clientId: "web", scopes: [] } });
+
+  assert.deepEqual(await call("token-a"), { calls: 1 });
+  assert.deepEqual(await call("token-b"), { calls: 2 }, "b must not be served a's response");
+  assert.deepEqual(await call("token-a"), { calls: 1 }, "the same token still hits");
+  assert.ok(![...data.keys()].some((key) => key.includes("token-a")), "no raw token in a key");
+});
+
 test("withCache: tools registered via registerTool are cached too", async () => {
   const server = withCache(fakeServer(), { strategy: "lru", ttl: 60, maxSize: 10 });
   let calls = 0;

@@ -133,12 +133,20 @@ function formatJson(entry: LogEntry, defaultMeta?: Record<string, unknown>): str
   return JSON.stringify(obj);
 }
 
+/**
+ * Escape line breaks, ANSI codes and other control characters the way JSON does,
+ * so text from a caller cannot start a second, forged log line.
+ */
+function escapeControl(text: string): string {
+  return text.replace(/[\x00-\x1f]/g, (char) => JSON.stringify(char).slice(1, -1));
+}
+
 function formatText(entry: LogEntry, defaultMeta?: Record<string, unknown>): string {
   const color = LEVEL_COLORS[entry.level];
   const levelTag = `${color}${entry.level.toUpperCase().padEnd(5)}${RESET}`;
   const ts = entry.timestamp;
 
-  let line = `${ts} ${levelTag} ${entry.message}`;
+  let line = `${ts} ${levelTag} ${escapeControl(entry.message)}`;
 
   const merged = { ...defaultMeta, ...entry.data };
   if (Object.keys(merged).length > 0) {
@@ -146,9 +154,9 @@ function formatText(entry: LogEntry, defaultMeta?: Record<string, unknown>): str
   }
 
   if (entry.error) {
-    line += `\n  Error: ${entry.error.name}: ${entry.error.message}`;
+    line += `\n  Error: ${escapeControl(`${entry.error.name}: ${entry.error.message}`)}`;
     if (entry.error.stack) {
-      line += `\n  ${entry.error.stack.split("\n").slice(1).join("\n  ")}`;
+      line += `\n  ${entry.error.stack.split("\n").slice(1).map(escapeControl).join("\n  ")}`;
     }
   }
 

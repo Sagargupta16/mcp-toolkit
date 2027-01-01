@@ -50,7 +50,7 @@ withRateLimit(server, {
   maxTokens: 100,          // bucket capacity, default 100
   refillRate: 10,          // tokens per second, default 10
   tokensPerRequest: 1,     // cost per call, default 1
-  bucketKey: (extra) => String(extra.sessionId), // omit for one global bucket
+  bucketKey: undefined,    // (extra) => string, see below; default is one global bucket
   maxBuckets: 5000,        // cap on retained per-key buckets, default 5000
   onLimited: (info) => {}, // called on every rejection
   store: undefined,        // a RateLimitStore; default is in-process memory
@@ -66,18 +66,23 @@ and the only argument when the tool declared no `inputSchema`. The values worth 
 live in different places depending on the transport:
 
 ```typescript
-// Streamable HTTP or SSE: real HTTP headers.
-bucketKey: (extra) => {
-  const requestInfo = extra["requestInfo"] as { headers: Record<string, string> } | undefined;
-  return String(requestInfo?.headers["x-forwarded-for"] ?? "unknown");
-},
-
-// After withAuth, the verified caller identity.
+// After withAuth, the verified caller identity. Prefer this one: a caller cannot pick it.
 bucketKey: (extra) => {
   const auth = extra["auth"] as { payload?: { sub?: string } } | undefined;
   return auth?.payload?.sub ?? "anonymous";
 },
+
+// HTTP behind one proxy of yours that appends to X-Forwarded-For: the last entry is the
+// address the proxy saw. Everything before it is what the caller sent.
+bucketKey: (extra) => {
+  const requestInfo = extra["requestInfo"] as { headers: Record<string, string> } | undefined;
+  return requestInfo?.headers["x-forwarded-for"]?.split(",").at(-1)?.trim() ?? "unknown";
+},
 ```
+
+Never key on a value the caller can set. A new value on every call is a new, full bucket on
+every call, so nothing is ever limited. Without a proxy in front, `X-Forwarded-For` is such
+a value, and so is `extra.sessionId`: a caller can open a new session for each call.
 
 Check that the key actually varies per caller. `extra.sessionId` is only set by transports
 that have a session, so under stdio it is `undefined` for everyone and every caller shares
